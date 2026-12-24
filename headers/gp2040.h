@@ -17,6 +17,7 @@
 #include "addonmanager.h"
 #include "eventmanager.h"
 #include "gpdriver.h"
+#include "nobd_sync_window.h"
 
 #include "pico/types.h"
 
@@ -33,8 +34,10 @@ private:
     AddonManager addons;
     HETriggerAddon* heTriggerAddon = nullptr;
     // GPIO debouncer
-    void debounceGpioGetAll();
+    void debounceGpioGetAll(bool enableNobd = false);
     Mask_t buttonGpios;
+    Mask_t nobdAttackGpios = 0;
+    NobdSyncWindow nobdWindow;
     uint32_t gpioDebounceTime[NUM_BANK0_GPIOS] = {};
 
     struct RebootHotkeys {

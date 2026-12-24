@@ -45,6 +45,7 @@
 #include "pico/platform.h"
 #include "pico/time.h"
 #include "hardware/adc.h"
+#include "hardware/timer.h"
 
 #include "rndis.h"
 
@@ -192,6 +193,8 @@ void GP2040::setup() {
 void GP2040::initializeStandardGpio() {
 	GpioMappingInfo* pinMappings = Storage::getInstance().getProfilePinMappings();
 	buttonGpios = 0;
+	nobdAttackGpios = 0;
+	nobdWindow.reset();
 	for (Pin_t pin = 0; pin < (Pin_t)NUM_BANK0_GPIOS; pin++)
 	{
 		// (NONE=-10, RESERVED=-5, ASSIGNED_TO_ADDON=0, everything else is ours)
@@ -201,6 +204,20 @@ void GP2040::initializeStandardGpio() {
 			gpio_set_dir(pin, GPIO_IN); // Set as INPUT
 			gpio_pull_up(pin);          // Set as PULLUP
 			buttonGpios |= Mask_t{1} << pin;    // mark this pin as mattering for GPIO debouncing
+			// Use actual profile mappings, not hardcoded GPIO numbers.
+			switch (pinMappings[pin].action) {
+				case GpioAction::BUTTON_PRESS_B1:
+				case GpioAction::BUTTON_PRESS_B2:
+				case GpioAction::BUTTON_PRESS_B3:
+				case GpioAction::BUTTON_PRESS_B4:
+				case GpioAction::BUTTON_PRESS_L1:
+				case GpioAction::BUTTON_PRESS_R1:
+				case GpioAction::BUTTON_PRESS_L2:
+				case GpioAction::BUTTON_PRESS_R2:
+					nobdAttackGpios |= Mask_t{1} << pin;
+					break;
+				default: break;
+			}
 		}
 	}
 }
@@ -230,10 +247,22 @@ void GP2040::deinitializeStandardGpio() {
  * and to simplify this method, non-button GPIO IS NOT PRESENT in this result. Use gpio_get_all directly
  * instead, if you don't want debounced data.
  */
-void __not_in_flash_func(GP2040::debounceGpioGetAll)() {
+void __not_in_flash_func(GP2040::debounceGpioGetAll)(bool enableNobd) {
 	Mask_t rawGpios = Storage::getInstance().getPressedGpios();
 	Mask_t pressedGpios = rawGpios & buttonGpios;
 	Gamepad* gamepad = Storage::getInstance().GetGamepad();
+
+	// NOBD replaces stock debounce for attack GPIOs only. All other GPIOs
+	// retain their original per-pin debounce. No effect during boot/config.
+	const uint32_t syncDelay = Storage::getInstance().getGamepadOptions().nobdSyncDelay;
+	if (enableNobd && syncDelay && nobdAttackGpios) {
+		const Mask_t synced = static_cast<Mask_t>(nobdWindow.step(
+			pressedGpios & nobdAttackGpios, time_us_32(), syncDelay));
+		pressedGpios = (pressedGpios & ~nobdAttackGpios) | synced;
+		gamepad->debouncedGpio = (gamepad->debouncedGpio & ~nobdAttackGpios) | synced;
+	} else {
+		nobdWindow.reset();
+	}
 
 	// Return if state isn't different than the actual
 	if (gamepad->debouncedGpio == (pressedGpios)) return;
@@ -292,8 +321,8 @@ void __not_in_flash_func(GP2040::run)() {
 
 		memcpy(&prevState, &gamepad->state, sizeof(GamepadState));
 
-		// Debounce
-		debounceGpioGetAll();
+		// Debounce / optional fixed NOBD attack window
+		debounceGpioGetAll(!configMode);
 		// Read Gamepad
 		gamepad->read();
 

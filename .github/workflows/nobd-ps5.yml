@@ -1,0 +1,86 @@
+name: NOBD PS5 RP2040 build
+
+on:
+  push:
+    branches: [nobd-v0.8.0-ps5]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BUILD_TYPE: Release
+
+jobs:
+  call-node-workflow:
+    uses: ./.github/workflows/node.js.yml
+  build:
+    needs: [call-node-workflow]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Setup cmake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: "3.31.x"
+      - name: Verify cmake
+        run: cmake --version
+
+      #Global Setup
+      - name: Checkout GP2040-CE
+        uses: actions/checkout@v6.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Fetch and verify upstream release tag
+        run: |
+          git fetch https://github.com/OpenStickCommunity/GP2040-CE.git tag v0.8.0
+          test "$(git rev-parse 'v0.8.0^{commit}')" = "6fbd5749cfb2f22c9d5bf5bdb9cd19f9c5f972bb"
+          git merge-base --is-ancestor v0.8.0 HEAD
+      - name: Test NOBD co-registration
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -I headers tests/test_nobd_sync_window.cpp -o /tmp/test_nobd
+          /tmp/test_nobd
+
+      - name: arm-none-eabi-gcc GNU Arm Embedded Toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@v1
+        with: 
+          release: '15.3.Rel1'
+
+      - name: Checkout pico-sdk/2.3.1
+        uses: actions/checkout@v6.0.1
+        with:
+          repository: raspberrypi/pico-sdk
+          ref: 2.3.1
+          path: pico-sdk
+
+      - name: Checkout pico-sdk submodules
+        working-directory: ${{github.workspace}}/pico-sdk
+        run: git submodule update --init
+
+      - name: Download a Build Artifact
+        uses: actions/download-artifact@v7.0.0
+        with:
+          name: fsData
+          path: ${{github.workspace}}/lib/httpd/
+
+      - name: Get core count
+        id: core_count
+        run: cat /proc/cpuinfo  | grep processor | wc -l
+        #End Global Setup
+
+      - name: Pico Build Configure CMake
+        shell: bash
+        run: PICO_SDK_PATH=${{github.workspace}}/pico-sdk GP2040_BOARDCONFIG=RP2040AdvancedBreakoutBoardUSBPassthrough SKIP_WEBBUILD=TRUE cmake -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}}
+
+      - name: Pico Build
+        shell: bash
+        run: GP2040_BOARDCONFIG=RP2040AdvancedBreakoutBoardUSBPassthrough cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel ${{steps.core_count.outputs.output}}
+
+      - name: Upload Pico Artifact
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: GP2040-CE - RP2040AdvancedBreakoutBoardUSBPassthrough
+          path: ${{github.workspace}}/build/GP2040-CE_*_RP2040AdvancedBreakoutBoardUSBPassthrough.uf2
+          if-no-files-found: error
+

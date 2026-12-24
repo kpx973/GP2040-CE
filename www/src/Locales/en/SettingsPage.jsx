@@ -75,6 +75,7 @@ export default {
 	'advanced-socd-axis-up-priority': 'Up Priority',
 	'profile-label': 'Profile',
 	'debounce-delay-label': 'Debounce Delay in milliseconds',
+	'nobd-sync-delay-label': 'NOBD Attack Sync Window (ms, 0 = off, 1–16 = on)',
 	'mini-menu-gamepad-input': 'Use Gamepad Input for Display Mini Menu',
 	'ps4-mode-explanation-text':
 		'PS4 mode allows GP2040-CE to run as an authenticated PS4 controller.',

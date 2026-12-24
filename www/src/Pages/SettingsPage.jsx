@@ -1029,6 +1029,7 @@ const schema = yup.object().shape({
 		.oneOf(AUTHENTICATION_TYPES.map((o) => o.value))
 		.label('X-Input Authentication Type'),
 	debounceDelay: yup.number().required().label('Debounce Delay'),
+	nobdSyncDelay: yup.number().integer().min(0).max(16).required().label('NOBD Sync Window'),
 	miniMenuGamepadInput: yup.number().required().label('Mini Menu'),
 	keyboardInterfaceEnabled: yup.number().required().label('Keyboard Interface'),
 	keyboardInterfaceXInputMode: yup
@@ -3148,6 +3149,24 @@ export default function SettingsPage() {
 																onChange={handleChange}
 																min={0}
 																max={5000}
+															/>
+														</Col>
+													</Form.Group>
+											<Form.Group className="row mb-3">
+														<Form.Label>
+															{t('SettingsPage:nobd-sync-delay-label')}
+														</Form.Label>
+														<Col sm={3}>
+															<Form.Control
+																type="number"
+																name="nobdSyncDelay"
+																className="form-control-sm"
+																value={values.nobdSyncDelay ?? 0}
+																error={errors.nobdSyncDelay}
+																isInvalid={errors.nobdSyncDelay}
+																onChange={handleChange}
+																min={0}
+																max={16}
 															/>
 														</Col>
 													</Form.Group>
